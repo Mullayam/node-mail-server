@@ -16,23 +16,16 @@ import {
 } from "../../config/constants";
 import { RawMessage } from "../../lib/helpers/RawMessage";
 import { Logging } from "../../lib/logs";
-import type { SuppressionList } from "../../services/bounce/SuppressionList";
+import type { SuppressionStore } from "../../services/bounce/BounceStores";
 import { deliveryResult } from "./delivery";
-import type { DeliveryResult, DsnOptions, OutboundDriver } from "./types";
-
-export interface QueuedJob {
-	id: string;
-	from: string;
-	sender: string;
-	recipients: string[];
-	dsn?: DsnOptions;
-	attempts: number;
-	createdAt: number;
-	nextAttemptAt: number;
-	lastError?: string;
-	outboxOwner?: string;
-	delivered?: number;
-}
+import type {
+	DeliveryResult,
+	DsnOptions,
+	OutboundDriver,
+	QueuedJob,
+	QueueFailureEvent,
+	QueueSettledEvent,
+} from "./types";
 
 export interface EnqueueInput {
 	id?: string;
@@ -44,18 +37,6 @@ export interface EnqueueInput {
 	outboxOwner?: string;
 }
 
-export interface QueueSettledEvent {
-	job: QueuedJob;
-	raw: Buffer;
-	delivered: number;
-}
-
-export interface QueueFailureEvent {
-	job: QueuedJob;
-	results: DeliveryResult[];
-	originalHeaders: string;
-}
-
 export interface QueueSettings {
 	maxConcurrent: number;
 	maxAgeMs: number;
@@ -65,7 +46,7 @@ export interface QueueSettings {
 
 export interface OutboundQueueOptions {
 	spoolDir: string;
-	suppression?: SuppressionList | null;
+	suppression?: SuppressionStore | null;
 	settings: () => QueueSettings;
 }
 
@@ -335,11 +316,16 @@ export class OutboundQueue extends EventEmitter {
 			? this.options.suppression
 			: null;
 		if (!list) return { allowed: recipients, suppressed: [] };
-		await list.ready();
 		const allowed: string[] = [];
 		const suppressed: DeliveryResult[] = [];
 		for (const recipient of recipients) {
-			const entry = list.check(recipient);
+			const entry = await list.check(recipient).catch((error) => {
+				Logging.dev(
+					`Suppression check for ${recipient} failed, sending anyway: ${error}`,
+					"error",
+				);
+				return undefined;
+			});
 			if (!entry) allowed.push(recipient);
 			else {
 				const until = new Date(entry.expiresAt).toISOString();

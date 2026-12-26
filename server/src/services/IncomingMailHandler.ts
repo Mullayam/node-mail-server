@@ -17,8 +17,8 @@ import { toSmtpError } from "../lib/helpers/smtpErrors";
 import { Logging } from "../lib/logs";
 import { mailWorkers } from "../lib/workers";
 import { RFC5322MailComposer } from "../server/config/MailComposer";
-import { getMailRuntime } from "../server/mta/runtime";
-import { DsnProcessor } from "./bounce/DsnProcessor";
+import { isBounceAddress, isDeliveryReport } from "./bounce/address";
+import { bounceInbox } from "./bounce/BounceInbox";
 import { ImapDelivery, type ImapDeliveryResult } from "./ImapDelivery";
 import { IncomingPolicy } from "./IncomingPolicy";
 
@@ -91,9 +91,7 @@ class IncomingMailHandler {
 			 * Store All Logs in Database, Redis etc
 			 */
 
-			const isBounce = getMailRuntime().bounces.isBounceAddress(
-				address.address,
-			);
+			const isBounce = isBounceAddress(address.address);
 			const rejection = IncomingPolicy.checkRecipient(
 				address,
 				session,
@@ -133,19 +131,16 @@ class IncomingMailHandler {
 				);
 			}
 
-			const { bounces } = getMailRuntime();
 			const recipients = session.envelope.rcptTo.map((r) => r.address);
-			const bounceRecipients = recipients.filter((r) =>
-				bounces.isBounceAddress(r),
-			);
+			const bounceRecipients = recipients.filter(isBounceAddress);
 			if (bounceRecipients.length) {
-				await bounces.handleIncomingBounce(original, bounceRecipients);
+				await bounceInbox.deliver(original, bounceRecipients);
 				if (bounceRecipients.length === recipients.length) {
 					return callback(null, smtpReply("BOUNCE_ACCEPTED").text);
 				}
-			} else if (DsnProcessor.isDeliveryReport(original)) {
-				await bounces
-					.handleDeliveryReport(original)
+			} else if (isDeliveryReport(original)) {
+				await bounceInbox
+					.deliver(original, [])
 					.catch((error) =>
 						Logging.dev(`Delivery report processing failed: ${error}`, "error"),
 					);

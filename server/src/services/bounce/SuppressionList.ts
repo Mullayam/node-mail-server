@@ -1,21 +1,16 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import { dirname } from "path";
 import { Logging } from "../../lib/logs";
-
-export type SuppressionReason = "hard-bounce" | "complaint";
-
-export interface SuppressionEntry {
-	reason: SuppressionReason;
-	status: string;
-	detail: string;
-	createdAt: number;
-	expiresAt: number;
-}
+import type {
+	SuppressionEntry,
+	SuppressionReason,
+	SuppressionStore,
+} from "./BounceStores";
 
 const SAVE_DELAY_MS = 1000;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
-export class SuppressionList {
+export class SuppressionList implements SuppressionStore {
 	private readonly entries = new Map<string, SuppressionEntry>();
 	private readonly loaded: Promise<void>;
 	private readonly sweeper: NodeJS.Timeout;
@@ -31,11 +26,8 @@ export class SuppressionList {
 		this.sweeper.unref();
 	}
 
-	ready(): Promise<void> {
-		return this.loaded;
-	}
-
-	check(email: string): SuppressionEntry | undefined {
+	async check(email: string): Promise<SuppressionEntry | undefined> {
+		await this.loaded;
 		const key = email.toLowerCase();
 		const entry = this.entries.get(key);
 		if (!entry) return undefined;
@@ -45,12 +37,13 @@ export class SuppressionList {
 		return undefined;
 	}
 
-	add(
+	async add(
 		email: string,
 		reason: SuppressionReason,
 		status: string,
 		detail: string,
-	): SuppressionEntry {
+	): Promise<void> {
+		await this.loaded;
 		const now = Date.now();
 		const entry = {
 			reason,
@@ -61,16 +54,16 @@ export class SuppressionList {
 		};
 		this.entries.set(email.toLowerCase(), entry);
 		this.scheduleSave();
-		return entry;
 	}
 
-	remove(email: string): boolean {
+	async remove(email: string): Promise<boolean> {
+		await this.loaded;
 		const removed = this.entries.delete(email.toLowerCase());
 		if (removed) this.scheduleSave();
 		return removed;
 	}
 
-	async flush(): Promise<void> {
+	async close(): Promise<void> {
 		clearInterval(this.sweeper);
 		if (this.saveTimer) {
 			clearTimeout(this.saveTimer);

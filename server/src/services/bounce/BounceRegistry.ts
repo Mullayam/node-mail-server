@@ -1,19 +1,13 @@
 import { mkdir, readdir, readFile, stat, unlink, writeFile } from "fs/promises";
 import { join } from "path";
 import { Logging } from "../../lib/logs";
-
-export interface TrackedMessage {
-	id: string;
-	sender: string;
-	recipients: string[];
-	createdAt: number;
-}
+import type { TrackedMessage, TrackingStore } from "./BounceStores";
 
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const SWEEP_BATCH = 200;
 const ID_PATTERN = /^[0-9a-f-]{36}$/i;
 
-export class BounceRegistry {
+export class BounceRegistry implements TrackingStore {
 	private readonly ready: Promise<unknown>;
 	private readonly sweeper: NodeJS.Timeout;
 	private sweeping = false;
@@ -49,7 +43,7 @@ export class BounceRegistry {
 		}
 	}
 
-	close(): void {
+	async close(): Promise<void> {
 		clearInterval(this.sweeper);
 	}
 

@@ -136,6 +136,8 @@ export const API_ERROR = {
 } as const;
 
 export const CONFIG_ERROR = {
+	BOUNCE_NEEDS_REDIS:
+		"REDIS_URL is required when the bounce service runs without the outbound service in the same process",
 	INVALID_ENUM: (name: string, value: string, allowed: readonly string[]) =>
 		`${name}="${value}" is not valid, use one of: ${allowed.join(", ")}`,
 	INVALID_NUMBER: (name: string, value: string) =>
@@ -172,6 +174,7 @@ export const MAIL_LIMITS = {
 	WEBHOOK_TIMEOUT_MS: 10_000,
 	SHUTDOWN_TIMEOUT_MS: 30_000,
 	QUEUE_CLOSE_TIMEOUT_MS: 30_000,
+	NOTICE_RETRY_MS: 5_000,
 	CONFIG_RELOAD_DEBOUNCE_MS: 200,
 } as const;
 

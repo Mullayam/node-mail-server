@@ -8,7 +8,9 @@ import { smtpReply } from "../config/smtpMessages";
 import { collectMessage } from "../lib/helpers/RawMessage";
 import { toSmtpError } from "../lib/helpers/smtpErrors";
 import { Logging } from "../lib/logs";
-import { getMailRuntime } from "../server/mta/runtime";
+import { env } from "../config/env";
+import { isBounceAddress } from "./bounce/address";
+import { getBounceProcessor } from "./bounce/BounceProcessor";
 
 class BounceMailHandler {
 	async HandleRcptTo(
@@ -17,8 +19,7 @@ class BounceMailHandler {
 		callback: (err?: Error | null | undefined) => void,
 	): Promise<void> {
 		try {
-			const { bounces } = getMailRuntime();
-			if (bounces.bounceDomain && !bounces.isBounceAddress(address.address)) {
+			if (env.bounce.domain && !isBounceAddress(address.address)) {
 				return callback(
 					smtpReply("UNKNOWN_BOUNCE_ADDRESS", {
 						recipient: address.address,
@@ -44,7 +45,7 @@ class BounceMailHandler {
 			if (!raw) {
 				return callback(smtpReply("MESSAGE_TOO_LARGE", { maxSize }).toError());
 			}
-			await getMailRuntime().bounces.handleIncomingBounce(
+			await getBounceProcessor().handleIncomingBounce(
 				raw,
 				session.envelope.rcptTo.map((r) => r.address),
 			);

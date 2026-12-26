@@ -1,32 +1,16 @@
 import { MAIL_LIMITS } from "../../config/constants";
-import { RawMessage } from "../../lib/helpers/RawMessage";
 import { mailWorkers } from "../../lib/workers";
 import type { ParsedDsn } from "../../lib/workers/mailTasks";
-import type { BounceRegistry, TrackedMessage } from "./BounceRegistry";
+import { verpIdOf } from "./address";
+import type { TrackedMessage, TrackingStore } from "./BounceStores";
 
 export interface DsnAnalysis extends ParsedDsn {
 	tracked?: TrackedMessage;
 	viaVerp: boolean;
 }
 
-const VERP_LOCAL_PART = /^bounce\+([0-9a-f-]{36})$/i;
-const REPORT_CONTENT_TYPE =
-	/^content-type:[ \t]*multipart\/report\b[^\r\n]*report-type[ \t]*=[ \t]*"?(delivery-status|global-delivery-status|feedback-report)/im;
-const MAX_HEADER_SCAN_BYTES = 64 * 1024;
-
-export const verpIdOf = (address?: string) =>
-	VERP_LOCAL_PART.exec((address ?? "").split("@")[0])?.[1];
-
 export class DsnProcessor {
-	constructor(private readonly registry: BounceRegistry) {}
-
-	static isDeliveryReport(raw: Buffer): boolean {
-		const headers = RawMessage.headers(raw, MAX_HEADER_SCAN_BYTES).replace(
-			/\r?\n[ \t]+/g,
-			" ",
-		);
-		return REPORT_CONTENT_TYPE.test(headers);
-	}
+	constructor(private readonly registry: TrackingStore) {}
 
 	async analyze(
 		raw: Buffer,

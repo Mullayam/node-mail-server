@@ -138,7 +138,11 @@ export const env = {
 			timeoutMs: number("GO_MTA_TIMEOUT_MS", DEFAULTS.GO_MTA_TIMEOUT_MS),
 		},
 	},
+	redis: {
+		url: optional("REDIS_URL"),
+	},
 	bounce: {
+		forwardHost: optional("BOUNCE_FORWARD_HOST"),
 		domain: optional("BOUNCE_DOMAIN")?.toLowerCase(),
 		smtpHost: text("BOUNCE_SMTP_HOST", DEFAULTS.LISTEN_HOST),
 		smtpPort: number("BOUNCE_SMTP_PORT", DEFAULTS.BOUNCE_SMTP_PORT),

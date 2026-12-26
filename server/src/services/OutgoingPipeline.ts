@@ -6,6 +6,8 @@ import { RawMessage } from "../lib/helpers/RawMessage";
 import { Logging } from "../lib/logs";
 import { mailWorkers } from "../lib/workers";
 import { getMailRuntime } from "../server/mta/runtime";
+import { bounceAddressFor, isNullOrDaemon } from "./bounce/address";
+import { getBounceStores } from "./bounce/BounceStores";
 import { ImapOutbox } from "./ImapOutbox";
 
 export interface OutgoingSubmission {
@@ -56,9 +58,9 @@ export async function submitOutgoing({
 	outboxOwner,
 }: OutgoingSubmission): Promise<string> {
 	const config = mailConfig.get().outgoing;
-	const { queue, bounces } = getMailRuntime();
+	const { queue } = getMailRuntime();
 	const queueId = randomUUID();
-	const bounceAddress = bounces.bounceAddressFor(queueId, sender);
+	const bounceAddress = bounceAddressFor(queueId, sender);
 	const original = withMessageId(raw, queueId, sender);
 
 	const added = outgoingHeaders(queueId, sender, bounceAddress);
@@ -91,14 +93,12 @@ export async function submitOutgoing({
 				})
 			: prepared;
 
-	const returnPath = await bounces.prepareReturnPath(
-		queueId,
-		sender,
-		recipients,
-	);
+	if (!isNullOrDaemon(sender)) {
+		await getBounceStores().registry.track({ id: queueId, sender, recipients });
+	}
 	await queue.enqueue({
 		id: queueId,
-		from: returnPath,
+		from: bounceAddress ?? sender,
 		sender,
 		recipients,
 		raw: signed,

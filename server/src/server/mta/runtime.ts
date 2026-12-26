@@ -2,25 +2,25 @@ import { join } from "path";
 import { env } from "../../config/env";
 import { mailConfig } from "../../config/mailConfig";
 import { Logging } from "../../lib/logs";
-import { BounceProcessor } from "../../services/bounce/BounceProcessor";
-import { BounceRegistry } from "../../services/bounce/BounceRegistry";
-import { SuppressionList } from "../../services/bounce/SuppressionList";
+import { bounceNotices } from "../../services/bounce/BounceNotices";
+import { bounceReporter } from "../../services/bounce/BounceReporter";
+import { getBounceStores } from "../../services/bounce/BounceStores";
 import { ImapOutbox } from "../../services/ImapOutbox";
 import { createOutboundDriver } from "./drivers";
 import { NodeMailerMTA } from "./node-mta";
-import { OutboundQueue, type QueueSettledEvent } from "./OutboundQueue";
-import type { OutboundDriver } from "./types";
+import { OutboundQueue } from "./OutboundQueue";
+import type {
+	OutboundDriver,
+	QueueFailureEvent,
+	QueueSettledEvent,
+} from "./types";
 
 export interface MailRuntime {
 	mta: NodeMailerMTA;
 	driver: OutboundDriver;
 	queue: OutboundQueue;
-	suppression: SuppressionList;
-	registry: BounceRegistry;
-	bounces: BounceProcessor;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
@@ -30,13 +30,9 @@ function createMailRuntime(): MailRuntime {
 	const spoolDir = env.paths.spoolDir;
 	const mta = new NodeMailerMTA();
 	const driver = createOutboundDriver(mta);
-	const suppression = new SuppressionList(
-		join(spoolDir, "suppression.json"),
-		() => mailConfig.get().bounces.suppression.days * DAY_MS,
-	);
 	const queue = new OutboundQueue(driver, {
 		spoolDir: join(spoolDir, "queue"),
-		suppression,
+		suppression: getBounceStores().suppression,
 		settings: () => {
 			const { queue: settings, bounces } = mailConfig.get();
 			return {
@@ -49,11 +45,25 @@ function createMailRuntime(): MailRuntime {
 			};
 		},
 	});
-	const registry = new BounceRegistry(
-		join(spoolDir, "tracking"),
-		() => mailConfig.get().bounces.trackingDays * DAY_MS,
+	queue.on("failed", (event: QueueFailureEvent) =>
+		bounceReporter
+			.queueFailure(event)
+			.catch((error) =>
+				Logging.dev(
+					`Bounce handling for queue failure failed: ${error}`,
+					"error",
+				),
+			),
 	);
-	const bounces = new BounceProcessor({ queue, registry, suppression });
+	bounceNotices.handleLocally(async ({ id, recipient, raw }) => {
+		await queue.enqueue({
+			id,
+			from: "",
+			sender: "",
+			recipients: [recipient],
+			raw,
+		});
+	});
 	queue.on("settled", (event: QueueSettledEvent) =>
 		ImapOutbox.settled(event).catch((error) =>
 			Logging.dev(
@@ -63,7 +73,7 @@ function createMailRuntime(): MailRuntime {
 		),
 	);
 	Logging.dev(`Outbound driver: ${driver.name}, spool: ${spoolDir}`);
-	return { mta, driver, queue, suppression, registry, bounces };
+	return { mta, driver, queue };
 }
 
 export function getMailRuntime(): MailRuntime {
@@ -75,7 +85,6 @@ export async function closeMailRuntime(): Promise<void> {
 	if (!runtime) return;
 	const current = runtime;
 	runtime = undefined;
+	await bounceNotices.close();
 	await current.queue.close();
-	await current.suppression.flush();
-	current.registry.close();
 }

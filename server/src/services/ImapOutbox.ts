@@ -3,7 +3,7 @@ import { DEFAULTS, HEADER } from "../config/constants";
 import { mailConfig } from "../config/mailConfig";
 import { RawMessage } from "../lib/helpers/RawMessage";
 import { Logging } from "../lib/logs";
-import type { QueueSettledEvent } from "../server/mta/OutboundQueue";
+import type { QueueSettledEvent } from "../server/mta/types";
 import { ImapDelivery } from "./ImapDelivery";
 
 type Stage = "queued" | "sent";

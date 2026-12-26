@@ -39,3 +39,29 @@ export interface OutboundDriver {
 	send(mail: RawMailOptions): Promise<DeliveryResult[]>;
 	close(): Promise<void>;
 }
+
+export interface QueuedJob {
+	id: string;
+	from: string;
+	sender: string;
+	recipients: string[];
+	dsn?: DsnOptions;
+	attempts: number;
+	createdAt: number;
+	nextAttemptAt: number;
+	lastError?: string;
+	outboxOwner?: string;
+	delivered?: number;
+}
+
+export interface QueueSettledEvent {
+	job: QueuedJob;
+	raw: Buffer;
+	delivered: number;
+}
+
+export interface QueueFailureEvent {
+	job: QueuedJob;
+	results: DeliveryResult[];
+	originalHeaders: string;
+}

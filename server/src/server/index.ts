@@ -1,17 +1,9 @@
-import type { Server } from "http";
-import type { SMTPServer } from "smtp-server";
 import { MAIL_LIMITS } from "../config/constants";
-import { env } from "../config/env";
 import { mailConfig } from "../config/mailConfig";
 import { smtpMessages } from "../config/smtpMessages";
 import { Logging } from "../lib/logs";
 import { closeMailWorkers } from "../lib/workers";
-import { ApiServerConfig } from "./ApiServer";
-import { BounceServerConfig } from "./BounceServer";
-import { BounceWebhookServerConfig } from "./BounceWebhookServer";
-import { IncomingServerConfig } from "./IncomingServer";
-import { closeMailRuntime, getMailRuntime } from "./mta/runtime";
-import { OutgoingServerConfig } from "./OutgoingServer";
+import type { ClosableServer, MailService } from "./types";
 
 /** More Resources for Further Research
  * https:*github.com/devmehq/email-validator-js
@@ -25,49 +17,52 @@ import { OutgoingServerConfig } from "./OutgoingServer";
  * https:*datatracker.ietf.org/doc/html/rfc8461
  */
 
-export class SMTP_SERVICE {
-	private static _instance: Promise<SMTP_SERVICE> | null = null;
-	private readonly servers: SMTPServer[] = [];
-	private readonly httpServers: Server[] = [];
+class MailServiceHost {
+	private readonly services: MailService[] = [];
+	private readonly servers: ClosableServer[] = [];
+	private starting?: Promise<void>;
 	private shuttingDown?: Promise<void>;
 
-	private constructor() {
-		getMailRuntime();
-		const incomingServer = new IncomingServerConfig(env.server.incomingHost);
-		const outgoingServer = new OutgoingServerConfig(env.server.outgoingHost);
-		const bounceServer = new BounceServerConfig(env.server.outgoingHost);
-		const bounceWebhookServer = new BounceWebhookServerConfig();
-		const apiServer = new ApiServerConfig();
+	/** Services registered while the entry file loads all run in this process. */
+	register(service: MailService): void {
+		if (this.services.includes(service)) return;
+		this.services.push(service);
+		this.starting ??= this.start().catch((error) => {
+			console.error(error);
+			process.exit(1);
+		});
+	}
 
-		this.servers.push(incomingServer.start(), outgoingServer.start());
-		const bounce = bounceServer.start();
-		if (bounce) this.servers.push(bounce);
-		for (const server of [bounceWebhookServer.start(), apiServer.start()]) {
-			if (server) this.httpServers.push(server);
-		}
+	private async start(): Promise<void> {
+		await Promise.all([mailConfig.load(), smtpMessages.load()]);
+		mailConfig.watch();
+		smtpMessages.watch();
 		this.registerProcessHandlers();
+		const running = new Set(this.services.map((service) => service.name));
+		Logging.dev(`Starting services: ${[...running].join(", ")}`);
+		for (const service of this.services) {
+			for (const server of service.start(running)) {
+				if (server) this.servers.push(server);
+			}
+		}
 	}
 
-	static Initialize(): Promise<SMTP_SERVICE> {
-		SMTP_SERVICE._instance ??= (async () => {
-			await Promise.all([mailConfig.load(), smtpMessages.load()]);
-			mailConfig.watch();
-			smtpMessages.watch();
-			return new SMTP_SERVICE();
-		})();
-		return SMTP_SERVICE._instance;
-	}
-
-	shutdown(): Promise<void> {
+	private shutdown(): Promise<void> {
 		this.shuttingDown ??= Promise.race([
 			(async () => {
 				await Promise.allSettled(
-					[...this.servers, ...this.httpServers].map(
+					this.servers.map(
 						(server) =>
 							new Promise<void>((resolve) => server.close(() => resolve())),
 					),
 				);
-				await closeMailRuntime();
+				for (const service of this.services) {
+					await service
+						.stop?.()
+						.catch((error) =>
+							Logging.dev(`Stopping ${service.name} failed: ${error}`, "error"),
+						);
+				}
 				await closeMailWorkers();
 				mailConfig.close();
 				smtpMessages.close();
@@ -101,3 +96,7 @@ export class SMTP_SERVICE {
 		});
 	}
 }
+
+const host = new MailServiceHost();
+
+export const serve = (service: MailService): void => host.register(service);
