@@ -1,0 +1,12 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"rootDir": "./src"
+	},
+	"files": [
+		"src/bounce.ts",
+		"src/lib/workers/mail.worker.ts",
+		"src/lib/types/index.d.ts"
+	],
+	"include": []
+}
