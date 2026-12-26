@@ -102,7 +102,7 @@ A hard event suppresses the address only when it is an address failure: an enhan
 
 ## Manage the suppression list
 
-The list is stored in `MAIL_SPOOL_DIR/suppression.json`. Use the bounce HTTP server, with the same Bearer token:
+The list is stored in Redis when `REDIS_URL` is set, otherwise in `MAIL_SPOOL_DIR/suppression.json`. Use the bounce HTTP server, with the same Bearer token:
 
 | Request | Result |
 |---------|--------|

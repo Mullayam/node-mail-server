@@ -43,7 +43,8 @@ server/
 
 | Folder | Contents |
 |--------|----------|
-| `main.ts`, `start.ts` | `main.ts` starts the servers. `start.ts` generates DNS records. |
+| `inbound.ts`, `outbound.ts`, `bounce.ts` | Each starts one service. |
+| `main.ts`, `start.ts` | `main.ts` starts all three services in one process. `start.ts` generates DNS records. |
 | `config/` | `env.ts` (the only file that reads environment variables), `constants.ts` (fixed values and the default settings), `mailConfig.ts` and `smtpMessages.ts` (the JSON files), and `jsonConfig.ts` (loading, validating and reloading them). |
 | `interfaces/` | TypeScript types for DNS records, mail data and PGP keys. |
 | `lib/` | Helpers (email address parsing, raw message handling, the TTL cache, HTTP authentication), logging, SMTP type extensions and `workers/`, the worker thread pool and its tasks. |

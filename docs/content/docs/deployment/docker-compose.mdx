@@ -35,7 +35,7 @@ docker compose -f deploy/docker-compose.yml --profile imap up -d
 | `imap` | Built from `server/imap/Dockerfile` | 143 (`127.0.0.1` only), 993 | Gluon IMAP server with mail in Pebble. 993 answers once TLS is set. Only with `--profile imap`. |
 | `redis` | `redis:7-alpine` | none | Used by KumoMTA for DKIM keys. Not published. |
 
-The `inbound` image runs `bun src/main.ts`, because Bun resolves the `@/` path alias that plain Node cannot.
+The `inbound` image here runs every Node service in one process, with `node build/main.js`. To give each its own container, see [The Node server as separate services](#the-node-server-as-separate-services).
 
 ## Volumes
 
@@ -87,4 +87,28 @@ docker compose -f deploy/docker-compose.yml exec imap imapctl reload
 
 <Callout title="compose needs every env file, even to run one command" type="warn">
   `docker compose` reads the `env_file` of every service before it runs any command, including `exec`. If `relay/.env` or `outbound/.env` is missing, `exec imap ...` fails with "env file not found". Copy the examples as shown above, or run the command in the container directly: `docker exec node-mail-server-imap-1 imapctl reload`.
+</Callout>
+
+## The Node server as separate services
+
+`deploy/docker-compose.node.yml` runs the TypeScript server without KumoMTA, one container per service. Don't run it next to `docker-compose.yml`: both publish 25 and 587.
+
+```bash
+cp server/.env.example server/.env    # then edit the values
+docker compose -f deploy/docker-compose.node.yml up -d --build
+docker compose -f deploy/docker-compose.node.yml --profile imap up -d    # also IMAP
+```
+
+| Service | Published port | Role |
+|---------|----------------|------|
+| `enjoys-mail-inbound` | 25 | Receives mail. Passes bounces to the bounce service. |
+| `enjoys-mail-outbound` | 587, 8080 (`127.0.0.1` only) | Submission, JSON API, queue and delivery. Run only one, because it owns the spool. |
+| `enjoys-mail-bounce` | 8025 (`127.0.0.1` only) | Reads bounces, keeps the suppression list and notifies senders. |
+| `enjoys-mail-imap` | 143 (`127.0.0.1` only), 993 | Gluon IMAP. Set `IMAP_LMTP_HOST=enjoys-mail-imap` in `server/.env` to store received mail. |
+| `redis` | none | Data shared by outbound and bounce. |
+
+The three Node images come from one `server/Dockerfile` with a build target each, and each image holds only the code its service loads. Services can stop on their own. If bounce is down, inbound keeps receiving mail and asks senders of bounces to retry. If outbound is down, bounce notices wait in Redis.
+
+<Callout title="Storage on SSD instead of memory">
+  For production we recommend [PikiwiDB](https://github.com/OpenAtomFoundation/pikiwidb) (formerly Pika), a Redis-compatible database that keeps its data on SSD, over Redis or Valkey. The compose file uses Redis for now, and only Redis is tested. PikiwiDB has to support `LMOVE` and `BLMOVE`, so try it before changing `REDIS_URL`.
 </Callout>

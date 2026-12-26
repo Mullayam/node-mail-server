@@ -114,6 +114,8 @@ Used when `OUTBOUND_DRIVER` is `go`.
 | `BOUNCE_DOMAIN` | empty | Domain for return addresses, for example `bounces.example.com`. Messages keep the sender's own return address until it is set. |
 | `BOUNCE_SMTP_HOST` | `0.0.0.0` | Address of the bounce SMTP server. |
 | `BOUNCE_SMTP_PORT` | `2525` | Port of the bounce SMTP server. `0` turns it off. |
+| `BOUNCE_FORWARD_HOST` | unset | Where the inbound service passes bounce mail, on `BOUNCE_SMTP_PORT`, when the bounce service runs apart. |
+| `REDIS_URL` | unset | Shares message tracking, the suppression list and bounce notices between the outbound and bounce services. Required for a bounce service that runs apart. Unset, the data stays in `MAIL_SPOOL_DIR`. |
 | `BOUNCE_HTTP_HOST` | `0.0.0.0` | Address of the bounce HTTP server. |
 | `BOUNCE_HTTP_PORT` | `8025` | Port of the bounce HTTP server. `0` turns it off. |
 | `BOUNCE_WEBHOOK_TOKEN` | empty | Bearer token for the bounce HTTP server. The HTTP server does not start without it. |

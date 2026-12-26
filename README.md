@@ -21,7 +21,11 @@
 > | 2587 | Relay: SMTP relay with a login per account |
 > | 993 / 143 | IMAP: mailbox access for mail clients |
 >
-> [deploy/docker-compose.yml](./deploy/docker-compose.yml) is already laid out this way.
+> - [deploy/docker-compose.node.yml](./deploy/docker-compose.node.yml): this TypeScript server, as `enjoys-mail-inbound`, `enjoys-mail-outbound`, `enjoys-mail-bounce` and `enjoys-mail-imap`
+> - [deploy/docker-compose.yml](./deploy/docker-compose.yml): the same split with KumoMTA on 587 and 2587
+
+> [!TIP]
+> Separate services share bounce data through `REDIS_URL`. For production we recommend [PikiwiDB](https://github.com/OpenAtomFoundation/pikiwidb) (formerly Pika), a Redis-compatible database that keeps its data on SSD, instead of the memory-only storage of Redis or Valkey. The compose file uses Redis for now, and that is what the tests run on. PikiwiDB has to support `LMOVE` and `BLMOVE`, so try it before switching.
 
 This project started as a fun experiment but has grown into something more. It's a full mail server for sending and receiving emails, with:
 
@@ -447,6 +451,8 @@ GO_MTA_TOKEN=
 # Bounces
 BOUNCE_DOMAIN=
 BOUNCE_SMTP_PORT=2525
+BOUNCE_FORWARD_HOST=            # inbound: host of the bounce service when it runs apart
+REDIS_URL=                      # outbound and bounce: shared data when they run apart
 BOUNCE_HTTP_PORT=8025
 BOUNCE_WEBHOOK_TOKEN=
 BOUNCE_EVENTS_WEBHOOK_URL=
@@ -496,6 +502,29 @@ Use Any Package Manager, I'm just using bun, to install check out `bun.sh`
 3.  Start with command `bun run dev` (Development) and `bun run
 start` with root permissions (Incase not able to start then use
     `sudo node ./build/main.js`)
+
+### Run the services together or apart
+
+Each service has its own start file and loads only its own code plus the shared parts:
+
+| Start file | Command | Ports |
+|------------|---------|-------|
+| `src/inbound.ts` | `bun run start:inbound` | 25 |
+| `src/outbound.ts` | `bun run start:outbound` | 587, and 8080 for the JSON API |
+| `src/bounce.ts` | `bun run start:bounce` | 2525 and 8025 |
+| `src/main.ts` | `bun run start` | All of them in one process |
+
+To run several in one process, import them in one file. This is all of `src/main.ts`:
+
+```ts
+import "./inbound";
+import "./outbound";
+import "./bounce";
+```
+
+When they run apart, set `REDIS_URL` for outbound and bounce, and `BOUNCE_FORWARD_HOST` for inbound. Run the server with Node, not Bun: STARTTLS hangs under Bun 1.3.6.
+
+Test it with `bun run test`. It starts the server and checks receiving, submission, sending and bounces. Ports 25 and 587 must be free, and no mail leaves your machine.
 
 ## NOTE
 
@@ -671,7 +700,10 @@ node-mail-server/
 └── assets/images/                   # Screenshots used here
 
 server/src/
-├── main.ts                          # Entry point
+├── main.ts                          # Starts all services in one process
+├── inbound.ts                       # Starts port 25 only
+├── outbound.ts                      # Starts port 587, the queue and the JSON API
+├── bounce.ts                        # Starts bounce processing only
 ├── start.ts                         # DNS record generation
 ├── cli/                             # Command line tools (IP blocks)
 ├── config/                          # env.ts, constants, JSON config loading
@@ -742,3 +774,19 @@ interface DeliveryResult {
 | `5.0.0` | Permanent failure (rejected) |
 | `5.1.2` | No MX records / unreachable domain |
 
+
+
+```javascript
+/**
+ * More Resources for Further Research
+ * https:*github.com/devmehq/email-validator-js
+ * https:*github.com/forwardemail/free-email-forwarding/tree/master
+ * https:*iredmail.org/
+ * https:*github.com/zone-eu/zone-mta
+ * https:*devsrealm.com/posts/b52728be7a1dbe83/send-only-mail-server-with-haraka
+ * https:*iaziz786.com/blog/self-hosted-smtp-haraka/
+ * https:*www.jetmore.org/john/code/swaks/installation.html
+ * https:*github.com/guileen/node-sendmail/blob/master/examples/meetingRequest.js
+ * https:*datatracker.ietf.org/doc/html/rfc8461
+ */
+```

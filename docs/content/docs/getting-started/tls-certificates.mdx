@@ -47,7 +47,7 @@ TLS_CERTFICATE_PATH="/etc/letsencrypt/live/mail.example.com/fullchain.pem"
 </Callout>
 
 <Callout title="TLS is switched off in the current code" type="warn">
-  The TLS options in `server/src/server/OutgoingServer.ts` are commented out, including the block at the top that reads the two files. Uncomment that block and the `key` and `cert` lines in `getOptions()` to serve STARTTLS on port 587.
+  Port 587 reads both files when the server starts, so restart it after a renewal. If the paths are empty or a file cannot be read, the server logs it and offers STARTTLS with a public test certificate. Mail clients will not trust that one, so use it for local tests only. Port 25 does not use these files yet.
 </Callout>
 
 ## Renewal
