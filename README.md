@@ -1,18 +1,65 @@
-# This Project is Under Develepment
+# This Project is Complete
 
 ## [IMAP](./server/imap/readme.md)
 
 [Setup Video](https://media.cm/u/H5U7)
 
-This project started as a fun experiment but has grown into something more. Right now, it's a simple mail server for sending and receiving emails. Future updates will add:
+> [!NOTE]
+> Related source code lives in separate repositories:
+>
+> - **CalDAV and address book (CardDAV)**: [enjoys-in/cal-dev](https://github.com/enjoys-in/cal-dev)
+> - **IMAP web client**: [enjoys-in/imap-web](https://github.com/enjoys-in/imap-web)
+> - **IMAP API**: [enjoys-in/imap-api](https://github.com/enjoys-in/imap-api)
+
+> [!TIP]
+> We recommend running each of these as its own service, so one can be restarted, updated or scaled without touching the others:
+>
+> | Port | Service |
+> |------|---------|
+> | 25 | Inbound: receives mail from other servers |
+> | 587 | Outbound: authenticated submission and delivery |
+> | 2587 | Relay: SMTP relay with a login per account |
+> | 993 / 143 | IMAP: mailbox access for mail clients |
+>
+> [deploy/docker-compose.yml](./deploy/docker-compose.yml) is already laid out this way.
+
+This project started as a fun experiment but has grown into something more. It's a full mail server for sending and receiving emails, with:
 
 -   **Mail Exchanger (IMAP)** – Use Gmail, Outlook, Yahoo, or Hotmail to send and receive emails.
--   **Extra Features** – SMTP relay, IP/domain whitelisting & blacklisting.
--   **AI Email Optimization** – Smart suggestions to improve email performance.
--   **Security & Anti-Spam** – AI-driven spam filtering and fraud detection.
--   **User Controls** – Rate limits, storage alerts, email forwarding, and aliases.
--   **Calendar Integration** – Works with Google Meet, Teams, and Cal.com.
+-   **Extra Features** – SMTP relay, IP blocklist, bounce handling.
+-   **Security & Anti-Spam** – SPF, DKIM, DMARC and reverse DNS checks. Tagged mail goes to Junk.
+-   **User Controls** – Rate limits and mailbox quotas.
+-   **Calendar Integration** – Works with Google Meet and Google Calendar.
 -   **Developer API** – Easy-to-use API for automating emails in your apps.
+
+Planned:
+
+-   **AI Email Optimization** – Smart suggestions to improve email performance.
+-   **AI Anti-Spam** – AI-driven spam filtering and fraud detection.
+-   **More User Controls** – Storage alerts, email forwarding, and aliases.
+-   **More Calendars** – Teams, Zoom, Zoho and Cal.com.
+
+## Quick Start (Docker)
+
+Run from the repo root. Set up [DNS](#essential-dns-records) and [SSL](#installation-steps) first for a public server.
+
+```bash
+cp server/.env.example server/.env
+cp outbound/.env.example outbound/.env
+cp outbound/policy/users.example.lua outbound/policy/users.lua
+cp relay/.env.example relay/.env
+cp relay/policy/users.example.lua relay/policy/users.lua
+# edit the copied files, then:
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+To read mail over IMAP, also set `IMAP_LMTP_HOST=imap` in `server/.env` and run:
+
+```bash
+cp server/imap/conf/imap.example.xml server/imap/conf/imap.xml
+cp server/imap/conf/users.example.xml server/imap/conf/users.xml
+docker compose -f deploy/docker-compose.yml --profile imap up -d
+```
 
 ---
 
@@ -32,7 +79,7 @@ This project started as a fun experiment but has grown into something more. Righ
 ┌─────────────────────────────────────┐
 │          Outgoing (Port 587)        │
 │  OutgoingServer → OutgoingHandler   │
-│    ├─ SMTP AUTH (LOGIN)             │
+│    ├─ SMTP AUTH (PLAIN, LOGIN)      │
 │    ├─ Parse email (mailparser)      │
 │    ├─ Deduplicate recipients        │
 │    └─ NodeMailerMTA.sendMail()      │
@@ -41,6 +88,15 @@ This project started as a fun experiment but has grown into something more. Righ
 │         ├─ DSN support              │
 │         ├─ DNS-based MX delivery    │
 │         └─ Parallel domain delivery │
+└─────────────────────────────────────┘
+
+┌─────────────────────────────────────┐
+│        Mailboxes (143 / 993)        │
+│  IMAP server (Go, Gluon)            │
+│    ├─ LMTP :24 ← mail from port 25  │
+│    ├─ Files into INBOX or Junk      │
+│    ├─ Stored on disk in Pebble      │
+│    └─ Live updates to mail clients  │
 └─────────────────────────────────────┘
 ```
 
@@ -140,7 +196,7 @@ AUTH is disabled on port 25. The `checks.*` and `incoming.*` names refer to `mai
 
 When a client submits mail on port 587:
 
-1. **AUTH** — LOGIN authentication required (XOAUTH2 rejected)
+1. **AUTH** — PLAIN or LOGIN authentication required (XOAUTH2 rejected)
 2. **MAIL FROM** — Validates sender, checks for relay
 3. **RCPT TO** — Logs recipient info
 4. **DATA** — Full email processing:
@@ -453,15 +509,14 @@ We can do it one, but we have to manage incoming and outgoing in same file, whic
 - ```bash chmod +x scripts/run.sh```
 - ```bash ./scripts/run.sh```
 2 .
-- Go to server/src -> start.ts
+- Run it yourself with your domain name in `DOMAIN_NAME`
 
-- Open and replace `your_domain` with your domain name
-
-```ts
-const records = new DNSRecordGenerator("cirrusmail.cloud").generateAllRecords();
+```bash
+cd server && bun run build
+DOMAIN_NAME=yourdomain.com node ./build/start.js
 ```
 
-and Run this File, Records will create in `records.json` File in `server/` directory.
+Records will create in `records.json` File in `server/` directory. It contains your DKIM private key, so keep it secret.
 
 ### Essential DNS Records
 
@@ -556,27 +611,8 @@ Private key: /etc/letsencrypt/live/mail.domain.com/privkey.pem
 
  
 
-```env
-# Server
-INCOMING_MAIL_HOST=mx.yourdomain.com
-OUTGOING_MAIL_HOST=smtp.yourdomain.com
-MAIL_SERVER_IP=1.2.3.4
-MAX_EMAILS_PER_MINUTE=5
+Set these two paths as `TLS_CERTFICATE_PATH` and `TLS_PRIVATE_KEY_PATH` in `server/.env`. Every setting is listed under [Environment Variables](#environment-variables).
 
-# TLS
-TLS_PRIVATE_KEY_PATH="/etc/letsencrypt/live/<OUTGOING_MAIL_HOST>/privkey.pem"
-TLS_CERTFICATE_PATH="/etc/letsencrypt/live/<OUTGOING_MAIL_HOST>/fullchain.pem"
-
-# DKIM (for outgoing mail signing)
-DKIM_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"
-DKIM_SELECTOR="default"
-
-# PGP (for incoming mail at-rest encryption)
-PGP_PRIVATE_KEY="-----BEGIN PGP PRIVATE KEY BLOCK-----\n..."
-PGP_PUBLIC_KEY="-----BEGIN PGP PUBLIC KEY BLOCK-----\n..."
-PGP_REVOCATION_CERTIFICATE="-----BEGIN PGP PUBLIC KEY BLOCK-----\n..."
-PGP_PASSPHRASE="your_secure_passphrase"
-```
 ### Testing
 
 - Run mail server tests:
@@ -621,44 +657,57 @@ npm install googleapis nodemailer ics
 ## Project Structure
 
 ```
+node-mail-server/
+├── server/                          # Node mail server
+│   ├── src/                         # TypeScript source (below)
+│   ├── config/                      # mail.config.json, smtp-messages.json
+│   ├── go-mta/                      # Go delivery service
+│   └── imap/                        # IMAP server (Go, Gluon)
+├── outbound/                        # KumoMTA sending engine (587)
+├── relay/                           # KumoMTA public relay (2587)
+├── deploy/                          # docker-compose.yml
+├── docs/                            # Documentation site
+├── scripts/                         # Setup and test-mail scripts
+└── assets/images/                   # Screenshots used here
+
 server/src/
 ├── main.ts                          # Entry point
 ├── start.ts                         # DNS record generation
-├── interfaces/                      # TypeScript interfaces
-│   ├── dns.interface.ts             # DNS record types
-│   ├── domain.interface.ts          # Domain types
-│   ├── mail.interface.ts            # Mail data DTOs
-│   └── openpgp.interface.ts         # PGP key types
+├── cli/                             # Command line tools (IP blocks)
+├── config/                          # env.ts, constants, JSON config loading
+├── interfaces/                      # DNS, domain, mail and PGP types
 ├── lib/
-│   ├── helpers/index.ts             # Email extraction, utilities
-│   ├── logs/index.ts                # Logging
-│   └── types/index.d.ts            # SMTP server type extensions
+│   ├── helpers/                     # Email extraction, raw messages, utilities
+│   ├── logs/                        # Logging
+│   ├── types/                       # SMTP server type extensions
+│   ├── workers/                     # Worker threads
+│   ├── serverDb.ts                  # Server database
+│   └── sqlite.ts                    # SQLite access
 ├── server/
 │   ├── IncomingServer.ts            # Port 25 SMTP server config
 │   ├── OutgoingServer.ts            # Port 587 SMTP server config
-│   ├── config/
-│   │   ├── DnsChecker.ts            # DNS resolution & connectivity
-│   │   ├── DnsRecordGenrator.ts     # DNS record generation
-│   │   ├── MailComposer.ts          # RFC5322 header/MIME composition
-│   │   ├── MailAuth.ts              # DKIM/SPF/DMARC/ARC auth
-│   │   ├── MailConfig.ts           # Email parsing & transport
-│   │   ├── SpamFilteration.ts      # Spam filtering
-│   │   └── encryption/
-│   │       ├── PGPAdapter.ts        # OpenPGP encrypt/decrypt
-│   │       ├── PGPFactory.ts        # Key generation
-│   │       └── PGPService.ts        # PGP service facade
+│   ├── BounceServer.ts              # Bounce SMTP server
+│   ├── BounceWebhookServer.ts       # Bounce HTTP server
+│   ├── ApiServer.ts                 # JSON send API
+│   ├── config/                      # DNS, mail auth, composing, spam, PGP
 │   ├── mta/
-│   │   └── node-mta.ts             # Mail Transfer Agent (DKIM + DSN)
-│   └── plugins/
-│       ├── FiltersEngine.ts         # Email filtering
-│       ├── ImageProxyServer.ts      # Image proxy for tracking protection
-│       ├── MailRateLimiter.ts       # Rate limiting
-│       └── TrackingProtection.ts    # Tracking pixel removal
-└── services/
-    ├── IcsEvents.ts                 # iCalendar event handling
-    ├── IncomingMailHandler.ts       # Inbound mail processing
-    ├── MeetingService.ts            # Meeting integration
-    └── OutgoingMailHandler.ts       # Outbound mail processing
+│   │   ├── node-mta.ts              # Mail Transfer Agent (DKIM + DSN)
+│   │   ├── OutboundQueue.ts         # Outbound queue and retries
+│   │   └── drivers/                 # Outbound drivers
+│   └── plugins/                     # Filters, image proxy, rate limit, tracking
+├── services/
+│   ├── IncomingMailHandler.ts       # Inbound mail processing
+│   ├── IncomingPolicy.ts            # Inbound checks and actions
+│   ├── ImapDelivery.ts              # LMTP delivery to the IMAP server
+│   ├── ImapOutbox.ts                # Outbox and Sent folders
+│   ├── OutgoingMailHandler.ts       # Outbound mail processing
+│   ├── OutgoingPipeline.ts          # Shared steps for SMTP and the JSON API
+│   ├── JsonMailHandler.ts           # JSON send API
+│   ├── IpBlocklist.ts               # Blocked IP addresses
+│   ├── IcsEvents.ts                 # iCalendar event handling
+│   ├── MeetingService.ts            # Meeting integration
+│   └── bounce/                      # DSN parsing, suppression list
+└── types/                           # Shared types
 ```
 
 ---
