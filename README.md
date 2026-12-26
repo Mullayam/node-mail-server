@@ -65,6 +65,40 @@ cp server/imap/conf/users.example.xml server/imap/conf/users.xml
 docker compose -f deploy/docker-compose.yml --profile imap up -d
 ```
 
+## Spam Scanning (recommended, not built in yet)
+
+We recommend [Spam Scanner](https://github.com/spamscanner/spamscanner) for checking the content of incoming mail. Run it in a worker after the mail is accepted, so a slow scan never holds up the sender:
+
+```
+Mail arrives on port 25
+  └─ SPF / DKIM / DMARC checks → accept (250)
+       ├─ Store:  encrypt with PGP → save to the mailbox
+       └─ Worker: scan the original message for spam
+            └─ Result → tell the UI / IMAP client → move spam to Junk
+```
+
+- Give the worker the original message, because a PGP-encrypted copy can't be scanned.
+- Storing doesn't wait for the scan. Mail shows up in the inbox first and moves to Junk if the result is spam.
+- If a scan fails or times out, the mail stays where it is.
+- Check the [licence](https://github.com/spamscanner/spamscanner/blob/master/LICENSE) (BUSL-1.1) before using it in a paid mail service.
+
+# More Resources for Further Research
+
+```javascript
+/**
+ *
+ * https:*github.com/devmehq/email-validator-js
+ * https:*github.com/forwardemail/free-email-forwarding/tree/master
+ * https:*iredmail.org/
+ * https:*github.com/zone-eu/zone-mta
+ * https:*devsrealm.com/posts/b52728be7a1dbe83/send-only-mail-server-with-haraka
+ * https:*iaziz786.com/blog/self-hosted-smtp-haraka/
+ * https:*www.jetmore.org/john/code/swaks/installation.html
+ * https:*github.com/guileen/node-sendmail/blob/master/examples/meetingRequest.js
+ * https:*datatracker.ietf.org/doc/html/rfc8461
+ */
+```
+
 ---
 
 ## Architecture Overview
@@ -773,20 +807,3 @@ interface DeliveryResult {
 | `4.0.0` | Temporary failure (retry later) |
 | `5.0.0` | Permanent failure (rejected) |
 | `5.1.2` | No MX records / unreachable domain |
-
-
-
-```javascript
-/**
- * More Resources for Further Research
- * https:*github.com/devmehq/email-validator-js
- * https:*github.com/forwardemail/free-email-forwarding/tree/master
- * https:*iredmail.org/
- * https:*github.com/zone-eu/zone-mta
- * https:*devsrealm.com/posts/b52728be7a1dbe83/send-only-mail-server-with-haraka
- * https:*iaziz786.com/blog/self-hosted-smtp-haraka/
- * https:*www.jetmore.org/john/code/swaks/installation.html
- * https:*github.com/guileen/node-sendmail/blob/master/examples/meetingRequest.js
- * https:*datatracker.ietf.org/doc/html/rfc8461
- */
-```
