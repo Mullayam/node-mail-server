@@ -17,7 +17,8 @@
     <data dir="/data/gluon"/>
     <!--
       TLS: with a certificate and key, the server also listens on 993 with
-      implicit TLS and offers STARTTLS on 143. After a certificate renewal,
+      implicit TLS and offers STARTTLS on 143. Logins on 143 are then refused
+      until the client has run STARTTLS. After a certificate renewal,
       run "imapctl reload": new connections use the new certificate.
     -->
     <!-- <tls cert="/etc/ssl/imap/fullchain.pem" key="/etc/ssl/imap/privkey.pem" listen="0.0.0.0:993"/> -->

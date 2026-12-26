@@ -273,6 +273,9 @@ func (c *MyDBConnector) AddMessagesToMailbox(ctx context.Context, cache connecto
 
 // RemoveMessagesFromMailbox removes the given messages from the given mailbox.
 func (c *MyDBConnector) RemoveMessagesFromMailbox(ctx context.Context, cache connector.IMAPStateWrite, messageIDs []imap.MessageID, mboxID imap.MailboxID) error {
+	if messageIDs = withoutReAdded(ctx, messageIDs); len(messageIDs) == 0 {
+		return nil
+	}
 	if err := c.engine.RemoveFromMailbox(ctx, c.email, ids(messageIDs), string(mboxID)); err != nil {
 		return err
 	}

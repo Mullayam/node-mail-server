@@ -138,7 +138,7 @@ func main() {
 		if err != nil {
 			logrus.WithError(err).Fatal("Failed to load the TLS certificate")
 		}
-		opts = append(opts, gluon.WithTLS(certs.Config()))
+		opts = append(opts, factory.TLSOptions(certs.Config())...)
 	}
 
 	server, err := gluon.New(opts...)
