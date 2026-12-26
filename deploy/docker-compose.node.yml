@@ -1,0 +1,75 @@
+# The TypeScript mail server, one container per service. KumoMTA is not part of this file.
+# Run from the repo root:
+#
+#   docker compose -f deploy/docker-compose.node.yml up -d --build
+#   docker compose -f deploy/docker-compose.node.yml --profile imap up -d   # also imap
+#
+# Don't run it next to deploy/docker-compose.yml: both publish 25 and 587.
+
+name: enjoys-mail
+
+services:
+  # Port 25: receives mail from other servers. Bounce mail goes on to enjoys-mail-bounce.
+  enjoys-mail-inbound:
+    build: { context: ../server, target: inbound }
+    env_file: ../server/.env
+    environment:
+      MAIL_DATA_DIR: /app/data
+      BOUNCE_FORWARD_HOST: enjoys-mail-bounce
+      BOUNCE_SMTP_PORT: 2525
+    ports:
+      - "25:25"
+    volumes:
+      - inbound-data:/app/data
+    stop_grace_period: 35s
+    restart: unless-stopped
+
+  # Port 587: authenticated submission, the queue and delivery. Run only one: it owns the spool.
+  enjoys-mail-outbound:
+    build: { context: ../server, target: outbound }
+    env_file: ../server/.env
+    environment:
+      MAIL_SPOOL_DIR: /app/spool
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "587:587"
+      - "127.0.0.1:8080:8080" # JSON send API, needs MAIL_API_TOKEN
+    volumes:
+      - outbound-spool:/app/spool
+      # Certificate for STARTTLS (TLS_PRIVATE_KEY_PATH, TLS_CERTFICATE_PATH). Restart after renewal.
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - redis
+    stop_grace_period: 35s
+    restart: unless-stopped
+
+  # Reads bounces, keeps the suppression list, tells senders. Port 2525 stays on the Docker network.
+  enjoys-mail-bounce:
+    build: { context: ../server, target: bounce }
+    env_file: ../server/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      BOUNCE_SMTP_PORT: 2525
+    ports:
+      - "127.0.0.1:8025:8025" # suppression list and event webhook, needs BOUNCE_WEBHOOK_TOKEN
+    depends_on:
+      - redis
+    stop_grace_period: 35s
+    restart: unless-stopped
+
+  # Ports 993 and 143. Set IMAP_LMTP_HOST=enjoys-mail-imap in server/.env to store received mail.
+  enjoys-mail-imap:
+    extends: { file: docker-compose.yml, service: imap }
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+volumes:
+  inbound-data:
+  outbound-spool:
+  imap-data:
+  redis-data:
