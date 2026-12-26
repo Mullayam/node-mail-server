@@ -1,20 +1,14 @@
 import { white } from "colorette";
-import { readFileSync } from "fs";
 import { SMTPServer, type SMTPServerOptions } from "smtp-server";
 import { DEFAULTS } from "../config/constants";
 import { env } from "../config/env";
 import { mailConfig } from "../config/mailConfig";
 import { smtpReply } from "../config/smtpMessages";
 import { toSmtpError } from "../lib/helpers/smtpErrors";
+import { loadTlsFiles } from "../lib/helpers/tls";
 import { Logging } from "../lib/logs";
 import { NewOutgoingMailHandler } from "../services/OutgoingMailHandler";
 import { SpamFilteration } from "./config/SpamFilteration";
-
-// Make Sure to use TLS
-// const options = {
-//     key: readFileSync(env.tls.privateKeyPath as string,"utf8"),
-//     cert: readFileSync(env.tls.certificatePath as string,"utf8")
-// }
 
 export class OutgoingServerConfig {
 	constructor(private host: string) {}
@@ -25,9 +19,7 @@ export class OutgoingServerConfig {
 			logger: false,
 			secure: false,
 			name: this.host,
-			//Enable TLS
-			// key: options.key,
-			// cert:options.cert,
+			...loadTlsFiles(),
 			banner: smtpReply("GREETING", { host: this.host }).message,
 			disabledCommands: [""],
 			authMethods: ["PLAIN", "LOGIN", "CRAM-MD5"],
@@ -46,7 +38,6 @@ export class OutgoingServerConfig {
 			hideREQUIRETLS: true,
 			hideENHANCEDSTATUSCODES: true,
 			hidePIPELINING: true,
-			hideSTARTTLS: true,
 			hideSize: true,
 			hide8BITMIME: true,
 			hideSMTPUTF8: true,
