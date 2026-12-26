@@ -84,20 +84,15 @@ Mail arrives on port 25
 
 # More Resources for Further Research
 
-```javascript
-/**
- *
- * https:*github.com/devmehq/email-validator-js
- * https:*github.com/forwardemail/free-email-forwarding/tree/master
- * https:*iredmail.org/
- * https:*github.com/zone-eu/zone-mta
- * https:*devsrealm.com/posts/b52728be7a1dbe83/send-only-mail-server-with-haraka
- * https:*iaziz786.com/blog/self-hosted-smtp-haraka/
- * https:*www.jetmore.org/john/code/swaks/installation.html
- * https:*github.com/guileen/node-sendmail/blob/master/examples/meetingRequest.js
- * https:*datatracker.ietf.org/doc/html/rfc8461
- */
-```
+- <https://github.com/devmehq/email-validator-js>
+- <https://github.com/forwardemail/free-email-forwarding/tree/master>
+- <https://iredmail.org/>
+- <https://github.com/zone-eu/zone-mta>
+- <https://devsrealm.com/posts/b52728be7a1dbe83/send-only-mail-server-with-haraka>
+- <https://iaziz786.com/blog/self-hosted-smtp-haraka/>
+- <https://www.jetmore.org/john/code/swaks/installation.html>
+- <https://github.com/guileen/node-sendmail/blob/master/examples/meetingRequest.js>
+- <https://datatracker.ietf.org/doc/html/rfc8461>
 
 ---
 
